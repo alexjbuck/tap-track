@@ -1,0 +1,11 @@
+{
+  "name": "tap-track",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "tauri": "cargo tauri",
+    "dev": "cargo tauri dev",
+    "build": "cargo tauri build"
+  },
+  "description": "A lightweight desktop time tracker"
+}

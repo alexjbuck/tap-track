@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cargo install:*)",
+      "Bash(npm init:*)",
+      "Bash(cargo check:*)",
+      "Bash(magick:*)",
+      "Bash(cargo build:*)"
+    ]
+  }
+}
