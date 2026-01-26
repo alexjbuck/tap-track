@@ -10,6 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
         "title": "Tap Track",
         "width": 280,
         "height": 500,
@@ -18,9 +19,15 @@
         "decorations": true,
         "alwaysOnTop": true,
         "minWidth": 250,
-        "minHeight": 400
+        "minHeight": 400,
+        "visible": true
       }
     ],
+    "trayIcon": {
+      "id": "main-tray",
+      "iconPath": "icons/32x32.png",
+      "iconAsTemplate": true
+    },
     "security": {
       "csp": null
     }

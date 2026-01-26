@@ -36,6 +36,14 @@ pub struct ActiveTimer {
     pub entry: TimeEntry,
 }
 
+/// Time entry with associated task information (for entry listing/editing)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimeEntryWithTask {
+    pub entry: TimeEntry,
+    pub task_name: String,
+    pub task_color: String,
+}
+
 /// Period for summary queries
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

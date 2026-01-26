@@ -3,7 +3,7 @@ use rusqlite::{Connection, params};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use crate::models::{ActiveTimer, SummaryPeriod, Task, TaskSummary, TimeEntry};
+use crate::models::{ActiveTimer, SummaryPeriod, Task, TaskSummary, TimeEntry, TimeEntryWithTask};
 
 /// Database connection wrapper
 pub struct Database {
@@ -68,7 +68,7 @@ impl Database {
         let task = conn.query_row(
             "SELECT id, name, color, created_at, archived FROM tasks WHERE id = ?1",
             params![id],
-            |row| Self::row_to_task(row),
+            Self::row_to_task,
         )?;
         Ok(task)
     }
@@ -80,7 +80,7 @@ impl Database {
             "SELECT id, name, color, created_at, archived FROM tasks WHERE archived = 0 ORDER BY name",
         )?;
         let tasks = stmt
-            .query_map([], |row| Self::row_to_task(row))?
+            .query_map([], Self::row_to_task)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(tasks)
     }
@@ -119,7 +119,7 @@ impl Database {
         let entry = conn.query_row(
             "SELECT id, task_id, start_time, end_time, notes FROM time_entries WHERE id = ?1",
             params![id],
-            |row| Self::row_to_time_entry(row),
+            Self::row_to_time_entry,
         )?;
         Ok(entry)
     }
@@ -134,7 +134,7 @@ impl Database {
             .query_row(
                 "SELECT id, task_id, start_time, end_time, notes FROM time_entries WHERE end_time IS NULL",
                 [],
-                |row| Self::row_to_time_entry(row),
+                Self::row_to_time_entry,
             )
             .ok();
 
@@ -148,7 +148,7 @@ impl Database {
             let updated = conn.query_row(
                 "SELECT id, task_id, start_time, end_time, notes FROM time_entries WHERE id = ?1",
                 params![entry.id],
-                |row| Self::row_to_time_entry(row),
+                Self::row_to_time_entry,
             )?;
             return Ok(Some(updated));
         }
@@ -211,8 +211,111 @@ impl Database {
         conn.query_row(
             "SELECT id, task_id, start_time, end_time, notes FROM time_entries WHERE id = ?1",
             params![entry_id],
-            |row| Self::row_to_time_entry(row),
+            Self::row_to_time_entry,
         )
+    }
+
+    /// List all time entries with task information, ordered by start time descending
+    pub fn list_all_entries(
+        &self,
+        limit: Option<i64>,
+        offset: Option<i64>,
+    ) -> Result<Vec<TimeEntryWithTask>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let limit = limit.unwrap_or(100);
+        let offset = offset.unwrap_or(0);
+
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT
+                e.id, e.task_id, e.start_time, e.end_time, e.notes,
+                t.name, t.color
+            FROM time_entries e
+            JOIN tasks t ON e.task_id = t.id
+            ORDER BY e.start_time DESC
+            LIMIT ?1 OFFSET ?2
+            "#,
+        )?;
+
+        let entries = stmt
+            .query_map(params![limit, offset], |row| {
+                let entry = TimeEntry {
+                    id: row.get(0)?,
+                    task_id: row.get(1)?,
+                    start_time: Self::parse_datetime(row.get::<_, String>(2)?),
+                    end_time: row.get::<_, Option<String>>(3)?.map(Self::parse_datetime),
+                    notes: row.get(4)?,
+                };
+                Ok(TimeEntryWithTask {
+                    entry,
+                    task_name: row.get(5)?,
+                    task_color: row.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(entries)
+    }
+
+    /// Update a time entry's fields
+    pub fn update_time_entry(
+        &self,
+        entry_id: i64,
+        task_id: Option<i64>,
+        start_time: Option<DateTime<Utc>>,
+        end_time: Option<Option<DateTime<Utc>>>,
+        notes: Option<Option<String>>,
+    ) -> Result<TimeEntry, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+
+        // Update each field if provided
+        if let Some(tid) = task_id {
+            conn.execute(
+                "UPDATE time_entries SET task_id = ?1 WHERE id = ?2",
+                params![tid, entry_id],
+            )?;
+        }
+
+        if let Some(start) = start_time {
+            conn.execute(
+                "UPDATE time_entries SET start_time = ?1 WHERE id = ?2",
+                params![start.to_rfc3339(), entry_id],
+            )?;
+        }
+
+        if let Some(end) = end_time {
+            let end_str = end.map(|e| e.to_rfc3339());
+            conn.execute(
+                "UPDATE time_entries SET end_time = ?1 WHERE id = ?2",
+                params![end_str, entry_id],
+            )?;
+        }
+
+        if let Some(n) = notes {
+            conn.execute(
+                "UPDATE time_entries SET notes = ?1 WHERE id = ?2",
+                params![n, entry_id],
+            )?;
+        }
+
+        conn.query_row(
+            "SELECT id, task_id, start_time, end_time, notes FROM time_entries WHERE id = ?1",
+            params![entry_id],
+            Self::row_to_time_entry,
+        )
+    }
+
+    /// Delete a time entry
+    pub fn delete_time_entry(&self, entry_id: i64) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM time_entries WHERE id = ?1", params![entry_id])?;
+        Ok(())
+    }
+
+    /// Get total count of time entries (for pagination)
+    pub fn count_time_entries(&self) -> Result<i64, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row("SELECT COUNT(*) FROM time_entries", [], |row| row.get(0))
     }
 
     /// Get summary for a predefined period

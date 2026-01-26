@@ -447,6 +447,239 @@ body {
     justify-content: flex-end;
 }
 
+/* Entry Editor Modal */
+.modal-large {
+    max-width: 400px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.modal-header h3 {
+    margin-bottom: 0;
+}
+
+#entry-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 12px;
+    max-height: 50vh;
+}
+
+.entry-item {
+    background: var(--bg-tertiary);
+    border-radius: var(--border-radius);
+    padding: 12px;
+    border-left: 4px solid var(--accent);
+}
+
+.entry-task-name {
+    font-weight: 500;
+    font-size: 13px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.entry-task-color {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.entry-times {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.entry-time-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.entry-time-row label {
+    color: var(--text-secondary);
+    width: 40px;
+    flex-shrink: 0;
+}
+
+.entry-time-row input {
+    flex: 1;
+    padding: 6px 8px;
+    background: var(--bg-secondary);
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--text-primary);
+    font-size: 12px;
+    font-family: inherit;
+    margin-bottom: 0;
+}
+
+.entry-time-row input:focus,
+.entry-time-row select:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.entry-select {
+    flex: 1;
+    padding: 6px 8px;
+    background: var(--bg-secondary);
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--text-primary);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.entry-notes-row {
+    margin-top: 8px;
+}
+
+.entry-notes-input {
+    width: 100%;
+    padding: 8px;
+    background: var(--bg-secondary);
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--text-primary);
+    font-size: 12px;
+    font-family: inherit;
+    resize: vertical;
+    min-height: 40px;
+    max-height: 100px;
+}
+
+.entry-notes-input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.entry-notes-input::placeholder {
+    color: var(--text-secondary);
+}
+
+.entry-duration {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 6px;
+}
+
+.entry-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.entry-actions .btn {
+    padding: 6px 10px;
+    font-size: 11px;
+}
+
+.btn-small {
+    padding: 4px 8px;
+    font-size: 11px;
+}
+
+.entry-running {
+    border-left-color: var(--success);
+}
+
+.entry-running-badge {
+    background: var(--success);
+    color: white;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 500;
+}
+
+#entry-pagination {
+    text-align: center;
+}
+
+#entry-pagination .btn {
+    width: 100%;
+}
+
+.entry-empty {
+    text-align: center;
+    color: var(--text-secondary);
+    padding: 24px 16px;
+}
+
+/* Collapsed Mode */
+body.collapsed {
+    overflow: hidden;
+}
+
+body.collapsed #app {
+    min-height: auto;
+}
+
+body.collapsed #timer-header {
+    border: none;
+    padding: 12px 16px;
+    cursor: move;
+}
+
+body.collapsed #active-timer {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+}
+
+body.collapsed #timer-task-name {
+    display: none;
+}
+
+body.collapsed #timer-display {
+    font-size: 20px;
+    flex: 1;
+}
+
+body.collapsed #timer-controls {
+    margin-top: 0;
+    -webkit-app-region: no-drag;
+}
+
+body.collapsed #timer-controls .icon-btn {
+    width: 28px;
+    height: 28px;
+}
+
+body.collapsed #timer-controls .icon-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+body.collapsed #btn-collapse svg {
+    transform: rotate(180deg);
+}
+
+body.collapsed nav,
+body.collapsed main,
+body.collapsed #no-timer {
+    display: none !important;
+}
+
 /* Utility */
 .hidden {
     display: none !important;

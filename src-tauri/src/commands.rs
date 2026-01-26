@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use tauri::State;
 
 use crate::db::Database;
-use crate::models::{ActiveTimer, SummaryPeriod, Task, TaskSummary, TimeEntry};
+use crate::models::{ActiveTimer, SummaryPeriod, Task, TaskSummary, TimeEntry, TimeEntryWithTask};
 
 /// Error type for command results
 #[derive(Debug, thiserror::Error)]
@@ -93,4 +93,39 @@ pub fn get_summary_range(
     end: DateTime<Utc>,
 ) -> Result<Vec<TaskSummary>> {
     Ok(db.get_summary_range(start, end)?)
+}
+
+/// List all time entries with task info (paginated)
+#[tauri::command]
+pub fn list_entries(
+    db: State<Database>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> Result<Vec<TimeEntryWithTask>> {
+    Ok(db.list_all_entries(limit, offset)?)
+}
+
+/// Get total count of time entries
+#[tauri::command]
+pub fn count_entries(db: State<Database>) -> Result<i64> {
+    Ok(db.count_time_entries()?)
+}
+
+/// Update a time entry's fields (task, times, notes)
+#[tauri::command]
+pub fn update_entry(
+    db: State<Database>,
+    entry_id: i64,
+    task_id: Option<i64>,
+    start_time: Option<DateTime<Utc>>,
+    end_time: Option<Option<DateTime<Utc>>>,
+    notes: Option<Option<String>>,
+) -> Result<TimeEntry> {
+    Ok(db.update_time_entry(entry_id, task_id, start_time, end_time, notes)?)
+}
+
+/// Delete a time entry
+#[tauri::command]
+pub fn delete_entry(db: State<Database>, entry_id: i64) -> Result<()> {
+    Ok(db.delete_time_entry(entry_id)?)
 }

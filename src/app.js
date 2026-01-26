@@ -1,5 +1,6 @@
 // Tauri invoke function - will be set when API is ready
 let invoke;
+let listen;
 
 // Color palette for tasks
 const COLORS = [
@@ -19,6 +20,9 @@ let activeTimer = null;
 let timerInterval = null;
 let currentPeriod = 'day';
 let editingTask = null;
+let entryEditorOffset = 0;
+let isCollapsed = false;
+const ENTRIES_PER_PAGE = 20;
 
 // DOM Elements
 const elements = {
@@ -26,6 +30,7 @@ const elements = {
     noTimerEl: document.getElementById('no-timer'),
     timerTaskName: document.getElementById('timer-task-name'),
     timerDisplay: document.getElementById('timer-display'),
+    btnCollapse: document.getElementById('btn-collapse'),
     btnNotes: document.getElementById('btn-notes'),
     btnStop: document.getElementById('btn-stop'),
     taskList: document.getElementById('task-list'),
@@ -46,6 +51,10 @@ const elements = {
     notesInput: document.getElementById('notes-input'),
     btnCancelNotes: document.getElementById('btn-cancel-notes'),
     btnSaveNotes: document.getElementById('btn-save-notes'),
+    entryEditorModal: document.getElementById('entry-editor-modal'),
+    entryList: document.getElementById('entry-list'),
+    btnCloseEntryEditor: document.getElementById('btn-close-entry-editor'),
+    btnLoadMore: document.getElementById('btn-load-more'),
 };
 
 // Format seconds to HH:MM:SS
@@ -75,6 +84,7 @@ async function loadTasks() {
     try {
         tasks = await invoke('list_tasks');
         renderTaskList();
+        await notifyTray();
     } catch (err) {
         console.error('Failed to load tasks:', err);
     }
@@ -171,6 +181,11 @@ function renderActiveTimer() {
         elements.timerTaskName.style.color = activeTimer.task.color;
         updateTimerDisplay();
 
+        // Update collapsed mode background color
+        if (isCollapsed) {
+            document.getElementById('timer-header').style.background = activeTimer.task.color;
+        }
+
         // Start interval if not running
         if (!timerInterval) {
             timerInterval = setInterval(updateTimerDisplay, 1000);
@@ -179,10 +194,20 @@ function renderActiveTimer() {
         elements.activeTimerEl.classList.add('hidden');
         elements.noTimerEl.classList.remove('hidden');
 
+        // Reset background in collapsed mode
+        if (isCollapsed) {
+            document.getElementById('timer-header').style.background = '';
+        }
+
         // Stop interval
         if (timerInterval) {
             clearInterval(timerInterval);
             timerInterval = null;
+        }
+
+        // Expand if collapsed and no timer
+        if (isCollapsed) {
+            toggleCollapse();
         }
     }
 
@@ -190,11 +215,66 @@ function renderActiveTimer() {
     renderTaskList();
 }
 
+// Notify tray that state changed
+async function notifyTray() {
+    try {
+        await invoke('notify_tray_update');
+    } catch (err) {
+        console.error('Failed to notify tray:', err);
+    }
+}
+
+// Toggle collapsed mode
+async function toggleCollapse() {
+    if (!activeTimer && !isCollapsed) {
+        // Can't collapse without an active timer
+        return;
+    }
+
+    isCollapsed = !isCollapsed;
+
+    if (isCollapsed) {
+        document.body.classList.add('collapsed');
+        // Set background to task color
+        if (activeTimer) {
+            document.getElementById('timer-header').style.background = activeTimer.task.color;
+        }
+        try {
+            await invoke('collapse_window');
+        } catch (err) {
+            console.error('Failed to collapse window:', err);
+        }
+    } else {
+        document.body.classList.remove('collapsed');
+        // Reset background
+        document.getElementById('timer-header').style.background = '';
+        try {
+            await invoke('expand_window');
+        } catch (err) {
+            console.error('Failed to expand window:', err);
+        }
+    }
+}
+
+// Handle dragging in collapsed mode
+async function startDrag(e) {
+    if (!isCollapsed) return;
+    // Don't drag if clicking on buttons
+    if (e.target.closest('button')) return;
+
+    try {
+        await window.__TAURI__.webviewWindow.getCurrentWebviewWindow().startDragging();
+    } catch (err) {
+        console.error('Failed to start drag:', err);
+    }
+}
+
 // Start timer for a task
 async function startTimer(taskId) {
     try {
         await invoke('start_timer', { taskId });
         await loadActiveTimer();
+        await notifyTray();
     } catch (err) {
         console.error('Failed to start timer:', err);
     }
@@ -206,14 +286,19 @@ async function stopTimer() {
         await invoke('stop_timer');
         activeTimer = null;
         renderActiveTimer();
+        await notifyTray();
     } catch (err) {
         console.error('Failed to stop timer:', err);
     }
 }
 
 // Open notes modal
-function openNotesModal() {
+async function openNotesModal() {
     if (!activeTimer) return;
+    // Expand if collapsed
+    if (isCollapsed) {
+        await toggleCollapse();
+    }
     elements.notesInput.value = activeTimer.entry.notes || '';
     elements.notesModal.classList.remove('hidden');
     elements.notesInput.focus();
@@ -435,15 +520,296 @@ function switchPeriod(period) {
     loadSummary();
 }
 
+// ==================== Entry Editor ====================
+
+// Open entry editor modal
+async function openEntryEditor() {
+    // Expand if collapsed
+    if (isCollapsed) {
+        await toggleCollapse();
+    }
+    entryEditorOffset = 0;
+    elements.entryList.replaceChildren();
+    elements.entryEditorModal.classList.remove('hidden');
+    await loadMoreEntries();
+}
+
+// Close entry editor modal
+function closeEntryEditor() {
+    elements.entryEditorModal.classList.add('hidden');
+}
+
+// Load entries with pagination
+async function loadMoreEntries() {
+    try {
+        const entries = await invoke('list_entries', {
+            limit: ENTRIES_PER_PAGE,
+            offset: entryEditorOffset
+        });
+
+        if (entries.length === 0 && entryEditorOffset === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'entry-empty';
+            empty.textContent = 'No time entries yet';
+            elements.entryList.appendChild(empty);
+            elements.btnLoadMore.classList.add('hidden');
+            return;
+        }
+
+        for (const entryData of entries) {
+            elements.entryList.appendChild(createEntryItem(entryData));
+        }
+
+        entryEditorOffset += entries.length;
+
+        // Hide load more button if we got fewer entries than requested
+        if (entries.length < ENTRIES_PER_PAGE) {
+            elements.btnLoadMore.classList.add('hidden');
+        } else {
+            elements.btnLoadMore.classList.remove('hidden');
+        }
+    } catch (err) {
+        console.error('Failed to load entries:', err);
+    }
+}
+
+// Format datetime for input[type="datetime-local"]
+function formatDateTimeLocal(isoString) {
+    const date = new Date(isoString);
+    // Format as YYYY-MM-DDTHH:MM in local time
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+// Parse datetime-local input to ISO string (UTC)
+function parseDateTimeLocal(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    return date.toISOString();
+}
+
+// Calculate duration string
+function calculateDuration(startTime, endTime) {
+    const start = new Date(startTime);
+    const end = endTime ? new Date(endTime) : new Date();
+    const seconds = Math.floor((end - start) / 1000);
+    return formatTime(seconds);
+}
+
+// Create an entry item element
+function createEntryItem(entryData) {
+    const { entry, task_name, task_color } = entryData;
+    const isRunning = entry.end_time === null;
+
+    const container = document.createElement('div');
+    container.className = `entry-item${isRunning ? ' entry-running' : ''}`;
+    container.style.borderLeftColor = task_color;
+    container.dataset.entryId = entry.id;
+    container.dataset.taskId = entry.task_id;
+
+    // Task selector row
+    const taskRow = document.createElement('div');
+    taskRow.className = 'entry-time-row';
+    const taskLabel = document.createElement('label');
+    taskLabel.textContent = 'Task:';
+    const taskSelect = document.createElement('select');
+    taskSelect.className = 'entry-select';
+    taskSelect.dataset.field = 'task';
+
+    // Populate with current tasks
+    for (const task of tasks) {
+        const option = document.createElement('option');
+        option.value = task.id;
+        option.textContent = task.name;
+        option.selected = task.id === entry.task_id;
+        taskSelect.appendChild(option);
+    }
+
+    // Update border color when task changes
+    taskSelect.addEventListener('change', () => {
+        const selectedTask = tasks.find(t => t.id === parseInt(taskSelect.value));
+        if (selectedTask) {
+            container.style.borderLeftColor = selectedTask.color;
+        }
+    });
+
+    taskRow.appendChild(taskLabel);
+    taskRow.appendChild(taskSelect);
+
+    if (isRunning) {
+        const badge = document.createElement('span');
+        badge.className = 'entry-running-badge';
+        badge.textContent = 'Running';
+        taskRow.appendChild(badge);
+    }
+
+    // Time inputs
+    const timesDiv = document.createElement('div');
+    timesDiv.className = 'entry-times';
+
+    // Start time row
+    const startRow = document.createElement('div');
+    startRow.className = 'entry-time-row';
+    const startLabel = document.createElement('label');
+    startLabel.textContent = 'Start:';
+    const startInput = document.createElement('input');
+    startInput.type = 'datetime-local';
+    startInput.value = formatDateTimeLocal(entry.start_time);
+    startInput.dataset.field = 'start';
+    startRow.appendChild(startLabel);
+    startRow.appendChild(startInput);
+
+    // End time row
+    const endRow = document.createElement('div');
+    endRow.className = 'entry-time-row';
+    const endLabel = document.createElement('label');
+    endLabel.textContent = 'End:';
+    const endInput = document.createElement('input');
+    endInput.type = 'datetime-local';
+    endInput.value = entry.end_time ? formatDateTimeLocal(entry.end_time) : '';
+    endInput.dataset.field = 'end';
+    endInput.placeholder = isRunning ? 'Still running...' : '';
+    endRow.appendChild(endLabel);
+    endRow.appendChild(endInput);
+
+    timesDiv.appendChild(taskRow);
+    timesDiv.appendChild(startRow);
+    timesDiv.appendChild(endRow);
+
+    // Duration display
+    const durationDiv = document.createElement('div');
+    durationDiv.className = 'entry-duration';
+    durationDiv.textContent = `Duration: ${calculateDuration(entry.start_time, entry.end_time)}`;
+
+    // Notes textarea
+    const notesRow = document.createElement('div');
+    notesRow.className = 'entry-notes-row';
+    const notesInput = document.createElement('textarea');
+    notesInput.className = 'entry-notes-input';
+    notesInput.placeholder = 'Notes...';
+    notesInput.value = entry.notes || '';
+    notesInput.dataset.field = 'notes';
+    notesRow.appendChild(notesInput);
+
+    // Actions
+    const actionsDiv = document.createElement('div');
+    actionsDiv.className = 'entry-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.className = 'btn btn-primary btn-small';
+    saveBtn.textContent = 'Save';
+    saveBtn.addEventListener('click', () => saveEntry(container, entry.id));
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.className = 'btn btn-danger btn-small';
+    deleteBtn.textContent = 'Delete';
+    deleteBtn.addEventListener('click', () => deleteEntry(container, entry.id));
+
+    actionsDiv.appendChild(saveBtn);
+    actionsDiv.appendChild(deleteBtn);
+
+    // Update duration when times change
+    const updateDuration = () => {
+        const startVal = startInput.value;
+        const endVal = endInput.value;
+        if (startVal) {
+            const startIso = parseDateTimeLocal(startVal);
+            const endIso = endVal ? parseDateTimeLocal(endVal) : null;
+            durationDiv.textContent = `Duration: ${calculateDuration(startIso, endIso)}`;
+        }
+    };
+    startInput.addEventListener('change', updateDuration);
+    endInput.addEventListener('change', updateDuration);
+
+    container.appendChild(timesDiv);
+    container.appendChild(durationDiv);
+    container.appendChild(notesRow);
+    container.appendChild(actionsDiv);
+
+    return container;
+}
+
+// Save an entry's updated fields
+async function saveEntry(container, entryId) {
+    const taskSelect = container.querySelector('select[data-field="task"]');
+    const startInput = container.querySelector('input[data-field="start"]');
+    const endInput = container.querySelector('input[data-field="end"]');
+    const notesInput = container.querySelector('textarea[data-field="notes"]');
+
+    const taskId = parseInt(taskSelect.value);
+    const startTime = parseDateTimeLocal(startInput.value);
+    const endTimeValue = endInput.value ? parseDateTimeLocal(endInput.value) : null;
+    const notesValue = notesInput.value.trim() || null;
+
+    try {
+        await invoke('update_entry', {
+            entryId,
+            taskId,
+            startTime,
+            endTime: endTimeValue,
+            notes: notesValue
+        });
+
+        // Flash the container to indicate success
+        container.style.transition = 'background 0.2s';
+        container.style.background = 'rgba(34, 197, 94, 0.2)';
+        setTimeout(() => {
+            container.style.background = '';
+        }, 500);
+
+        // Refresh active timer and task list in case it affected current timer
+        await loadActiveTimer();
+        await notifyTray();
+    } catch (err) {
+        console.error('Failed to save entry:', err);
+        alert('Failed to save entry: ' + err);
+    }
+}
+
+// Delete an entry
+async function deleteEntry(container, entryId) {
+    if (!confirm('Delete this time entry?')) return;
+
+    try {
+        await invoke('delete_entry', { entryId });
+        container.remove();
+
+        // Check if list is now empty
+        if (elements.entryList.children.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'entry-empty';
+            empty.textContent = 'No time entries yet';
+            elements.entryList.appendChild(empty);
+        }
+
+        // Refresh active timer in case we deleted the running entry
+        await loadActiveTimer();
+        await notifyTray();
+    } catch (err) {
+        console.error('Failed to delete entry:', err);
+        alert('Failed to delete entry: ' + err);
+    }
+}
+
+// ==================== End Entry Editor ====================
+
 // Event listeners
 elements.btnStop.addEventListener('click', stopTimer);
+elements.btnCollapse.addEventListener('click', toggleCollapse);
 elements.btnNotes.addEventListener('click', openNotesModal);
+document.getElementById('timer-header').addEventListener('mousedown', startDrag);
 elements.btnCancelNotes.addEventListener('click', closeNotesModal);
 elements.btnSaveNotes.addEventListener('click', saveNotes);
 elements.btnAddTask.addEventListener('click', openAddTaskModal);
 elements.btnCancelTask.addEventListener('click', closeTaskModal);
 elements.btnSaveTask.addEventListener('click', saveTask);
 elements.btnDeleteTask.addEventListener('click', deleteTask);
+elements.btnCloseEntryEditor.addEventListener('click', closeEntryEditor);
+elements.btnLoadMore.addEventListener('click', loadMoreEntries);
 
 elements.tabs.forEach(tab => {
     tab.addEventListener('click', () => switchView(tab.dataset.tab));
@@ -462,11 +828,16 @@ elements.notesModal.addEventListener('click', (e) => {
     if (e.target === elements.notesModal) closeNotesModal();
 });
 
+elements.entryEditorModal.addEventListener('click', (e) => {
+    if (e.target === elements.entryEditorModal) closeEntryEditor();
+});
+
 // Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         closeTaskModal();
         closeNotesModal();
+        closeEntryEditor();
     }
     if (e.key === 'Enter' && !elements.taskModal.classList.contains('hidden')) {
         saveTask();
@@ -477,7 +848,10 @@ document.addEventListener('keydown', (e) => {
 function waitForTauri() {
     return new Promise((resolve) => {
         if (window.__TAURI__) {
-            resolve(window.__TAURI__.core.invoke);
+            resolve({
+                invoke: window.__TAURI__.core.invoke,
+                listen: window.__TAURI__.event.listen
+            });
             return;
         }
 
@@ -485,7 +859,10 @@ function waitForTauri() {
         const checkInterval = setInterval(() => {
             if (window.__TAURI__) {
                 clearInterval(checkInterval);
-                resolve(window.__TAURI__.core.invoke);
+                resolve({
+                    invoke: window.__TAURI__.core.invoke,
+                    listen: window.__TAURI__.event.listen
+                });
             }
         }, 50);
 
@@ -500,11 +877,27 @@ function waitForTauri() {
 
 // Initialize app
 async function init() {
-    invoke = await waitForTauri();
-    if (!invoke) {
+    const tauri = await waitForTauri();
+    if (!tauri) {
         console.error('Failed to initialize Tauri API');
         return;
     }
+
+    invoke = tauri.invoke;
+    listen = tauri.listen;
+
+    // Listen for tray timer changes
+    await listen('tray-timer-changed', async () => {
+        console.log('Tray timer changed, refreshing...');
+        await loadActiveTimer();
+        renderTaskList();
+    });
+
+    // Listen for tray request to open entry editor
+    await listen('open-entry-editor', async () => {
+        console.log('Opening entry editor from tray...');
+        await openEntryEditor();
+    });
 
     await loadTasks();
     await loadActiveTimer();

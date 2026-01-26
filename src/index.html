@@ -14,6 +14,14 @@
                 <div id="timer-task-name"></div>
                 <div id="timer-display">00:00:00</div>
                 <div id="timer-controls">
+                    <button id="btn-collapse" class="icon-btn" title="Collapse to mini timer">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="4 14 10 14 10 20"></polyline>
+                            <polyline points="20 10 14 10 14 4"></polyline>
+                            <line x1="14" y1="10" x2="21" y2="3"></line>
+                            <line x1="3" y1="21" x2="10" y2="14"></line>
+                        </svg>
+                    </button>
                     <button id="btn-notes" class="icon-btn" title="Add notes">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 20h9"></path>
@@ -81,6 +89,25 @@
                     <button id="btn-cancel-task" class="btn btn-secondary">Cancel</button>
                     <button id="btn-delete-task" class="btn btn-danger hidden">Delete</button>
                     <button id="btn-save-task" class="btn btn-primary">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Entry editor modal -->
+        <div id="entry-editor-modal" class="modal hidden">
+            <div class="modal-content modal-large">
+                <div class="modal-header">
+                    <h3>Edit Time Entries</h3>
+                    <button id="btn-close-entry-editor" class="icon-btn" title="Close">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </div>
+                <div id="entry-list"></div>
+                <div id="entry-pagination">
+                    <button id="btn-load-more" class="btn btn-secondary">Load More</button>
                 </div>
             </div>
         </div>
